@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MediConnect — About</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<nav class="nav">
+  <div class="brand"><div class="logo"></div>MediConnect</div>
+  <a href="index.html">Home</a><a href="create.html">Create</a><a href="read.html">Read</a>
+  <a href="update.html">Update</a><a href="delete.html">Delete</a><a href="visualize.html">Visualizations</a><a href="about.html">About</a>
+  <button id="openChat" class="btn" style="margin-left:auto">Chatbot</button>
+</nav>
+
+<div class="container">
+
+  <!-- About MediConnect -->
+  <div class="card">
+    <h2 class="mt-0">About MediConnect</h2>
+    <p class="small">
+      MediConnect is an integrated healthcare management system that streamlines the end-to-end patient journey—
+      from registration and appointment scheduling to doctor consultations, prescriptions, lab reports, and billing.
+      It provides a unified, accessible, and user-friendly interface for clinics and hospitals to manage operations efficiently.
+    </p>
+    <p class="small">
+      Built as a lightweight demo application, MediConnect operates directly in the browser using local storage
+      for data persistence, ensuring quick testing without external servers. The system includes a built-in chatbot
+      for guided patient data entry and search, as well as interactive data visualizations that help analyze admissions,
+      outcomes, and other healthcare metrics.
+    </p>
+  </div>
+
+  <!-- Team -->
+  <div class="card">
+    <h3 class="mt-0">Team</h3>
+    <div class="grid3">
+      <div class="card">
+        <h4 class="mt-0">Rahul Naidu Maliga</h4>
+        <div class="small mb-1">Project Lead & Architecture</div>
+        <ul class="small" style="margin:.25rem 0 .5rem 1rem">
+          <li>Defined data model (Patients, Visits, Prescriptions, Invoices)</li>
+          <li>Designed CRUD workflows and user navigation flow</li>
+          <li>Implemented the overall page architecture and layout</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <h4 class="mt-0">Sherman Lacost</h4>
+        <div class="small mb-1">Frontend & Chatbot</div>
+        <ul class="small" style="margin:.25rem 0 .5rem 1rem">
+          <li>Developed Create/Read interfaces using JavaScript</li>
+          <li>Built and integrated the MediConnect chatbot for quick actions</li>
+          <li>Implemented form validation and inline user feedback</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <h4 class="mt-0">Vrushabh Mudda</h4>
+        <div class="small mb-1">Data Visualization & Quality Assurance</div>
+        <ul class="small" style="margin:.25rem 0 .5rem 1rem">
+          <li>Created hospital analytics dashboards and charts</li>
+          <li>Enabled offline canvas rendering and custom chart logic</li>
+          <li>Tested all CRUD pages for performance and consistency</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- Contributions -->
+  <div class="card">
+    <h3 class="mt-0">Contributions Summary</h3>
+    <ul class="small" style="margin:.25rem 0 .5rem 1rem">
+      <li><b>Core CRUD:</b> Built pages to Create, Read, Update, and Delete patient and visit records with live KPIs.</li>
+      <li><b>Chatbot:</b> Added an intelligent chatbot that supports patient creation, ID search, and quick statistics.</li>
+      <li><b>Visualizations:</b> Designed interactive dashboards to visualize admissions, outcomes, and average length of stay.</li>
+      <li><b>Data Model:</b> Developed a relational logical data model connecting Patients, Providers, Visits, Prescriptions, Lab Results, and Invoices.</li>
+    </ul>
+  </div>
+
+  <!-- Logical Data Model -->
+  <div class="card">
+    <h3 class="mt-0">Logical Data Model (ERD)</h3>
+    <p class="small">
+      The MediConnect Logical Data Model represents the structure and relationships among core entities:
+      <b>Patient</b>, <b>Provider</b>, <b>Visit</b>, <b>Prescription</b>, <b>Lab_Result</b>, and <b>Invoice</b>.
+      It illustrates how each record connects through primary (PK) and foreign keys (FK) for smooth data flow across modules.
+    </p>
+    <figure style="margin:.5rem 0">
+      <img
+        src="assets/images/mediconnect_logical_model.jpeg"
+        alt="MediConnect Logical Data Model — Patients, Providers, Visits, Prescriptions, Lab Results, Invoices with PK/FK"
+        style="max-width:100%;height:auto;border:1px solid rgba(0,0,0,.12);border-radius:8px">
+      <figcaption class="small" style="color:#666;margin-top:.35rem">
+        ERD: Patient/Provider → Visit; Visit → Prescription, Lab_Result, Invoice.
+      </figcaption>
+    </figure>
+  </div>
+
+  <!-- Self-test -->
+  <div class="card">
+    <h3 class="mt-0">Self-test</h3>
+    <p class="small">Click below to verify the local storage structure and patient record counts.</p>
+    <button id="runTest" class="btn">Run Self-test</button>
+    <div id="result" class="small mt-1"></div>
+  </div>
+
+</div>
+
+<!-- Chat widget -->
+<div class="widget">
+  <header><div>💬 MediConnect Assistant</div><button id="closeChat" class="btn ghost">✕</button></header>
+  <div class="body"></div>
+  <div class="composer"><input id="chatInput" class="input" placeholder="Add patient / 1001 / How many?"><button id="chatSend" class="btn">Send</button></div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script>
+const KEY='mediConnectDB_quick';
+function loadDB(){
+  let d = localStorage.getItem(KEY);
+  if(d) return JSON.parse(d);
+  d = {patients:[{patientId:1001,name:'Avery Chen',dob:'1991-04-10',gender:'F'}],
+       visits:[{visitId:501,patientId:1001,department:'Emergency',admitDate:'2025-10-05',dischargeDate:'2025-10-07',outcome:'Recovered'}],
+       nextP:1002,nextV:502};
+  localStorage.setItem(KEY, JSON.stringify(d)); return d;
+}
+function saveDB(d){ localStorage.setItem(KEY, JSON.stringify(d)); window.dispatchEvent(new Event('storage')); }
+function toast(m){const t=document.getElementById('toast'); if(!t) return; t.textContent=m; t.style.display='block'; setTimeout(()=>t.style.display='none',1400);}
+
+function chatAddMsg(w,t){const b=document.querySelector('.widget .body'); if(!b) return; const d=document.createElement('div'); d.className='msg '+(w==='me'?'me':'bot'); d.textContent=t; b.appendChild(d); b.scrollTop=b.scrollHeight;}
+let chatState=null, chatDraft={};
+function chatAsk(t){chatAddMsg('bot',t);}
+function chatReply(u){
+  const s=(u||'').toLowerCase().trim();
+  if(chatState==='name'){ chatDraft.name=u.trim(); chatState='dob'; return chatAsk('DOB? (YYYY-MM-DD)'); }
+  if(chatState==='dob'){ chatDraft.dob=u.trim(); chatState='gender'; return chatAsk('Gender? (F/M/Other)'); }
+  if(chatState==='gender'){ chatDraft.gender=u.trim()||'Other'; const d=loadDB(); const rec={patientId:d.nextP++, ...chatDraft}; d.patients.push(rec); saveDB(d); chatState=null; chatDraft={}; return chatAsk('✅ Added '+rec.name+' (#'+rec.patientId+').'); }
+  if(/add patient/.test(s)){ chatState='name'; chatDraft={}; return chatAsk('OK, full name?'); }
+  if(/how many/.test(s)){ const d=loadDB(); return chatAsk('Patients: '+d.patients.length); }
+  const m=s.match(/^\d+$/); if(m){ const id=Number(m[0]); const p=loadDB().patients.find(x=>x.patientId===id); return chatAsk(p?('Patient #'+id+': '+p.name+', '+p.dob+', '+p.gender):'Not found.'); }
+  chatAsk("Try 'Add patient' or 'How many patients?' or an ID number e.g. 1001");
+}
+function wireChat(){
+  const open=document.getElementById('openChat'), close=document.getElementById('closeChat'), box=document.querySelector('.widget');
+  if(open){ open.onclick=()=>{ box.style.display='flex'; }; }
+  if(close){ close.onclick=()=>{ box.style.display='none'; }; }
+  const input=document.getElementById('chatInput'), send=document.getElementById('chatSend');
+  function sendNow(){ const v=(input.value||'').trim(); if(!v) return; chatAddMsg('me', v); chatReply(v); input.value=''; }
+  if(send) send.onclick=sendNow;
+  if(input) input.addEventListener('keydown', e=>{ if(e.key==='Enter') sendNow(); });
+}
+
+document.getElementById('runTest').onclick=()=>{
+  const d=loadDB();
+  const ok = Array.isArray(d.patients) && Array.isArray(d.visits) && Number.isInteger(d.nextP) && Number.isInteger(d.nextV);
+  const el=document.getElementById('result');
+  el.innerHTML = ok ? (` OK — ${d.patients.length} patients, ${d.visits.length} visits. Next IDs: P#${d.nextP}, V#${d.nextV}`) : '❌ Storage structure unexpected';
+  toast(ok?'Self-test passed':'Self-test failed');
+};
+
+document.addEventListener('DOMContentLoaded', ()=>{ try{ wireChat(); if(window.pageInit) pageInit(); }catch(e){ console.error(e); } });
+</script>
+
+<footer class="footer small">© 2025 MediConnect — Academic demo</footer>
+</body>
+</html>

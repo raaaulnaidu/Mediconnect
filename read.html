@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MediConnect — Read</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<nav class="nav">
+  <div class="brand"><div class="logo"></div>MediConnect</div>
+  <a href="index.html">Home</a><a href="create.html">Create</a><a href="read.html">Read</a>
+  <a href="update.html">Update</a><a href="delete.html">Delete</a><a href="visualize.html">Visualizations</a><a href="about.html">About</a>
+  <button id="openChat" class="btn" style="margin-left:auto">Chatbot</button>
+</nav>
+<div class="container">
+
+<div class="card">
+  <h3 class="mt-0">Patients</h3>
+  <input id="q" class="input" placeholder="Search by text">
+  <table class="table"><thead><tr><th>ID</th><th>Name</th><th>DOB</th><th>Gender</th><th>Actions</th></tr></thead><tbody id="pt"></tbody></table>
+</div>
+<div class="card">
+  <h3 class="mt-0">Visits</h3>
+  <table class="table"><thead><tr><th>ID</th><th>Patient</th><th>Dept</th><th>Admit</th><th>Discharge</th><th>Outcome</th><th>Actions</th></tr></thead><tbody id="vs"></tbody></table>
+</div>
+
+</div>
+<div class="widget">
+  <header><div>💬 MediConnect Assistant</div><button id="closeChat" class="btn ghost">✕</button></header>
+  <div class="body"></div>
+  <div class="composer"><input id="chatInput" class="input" placeholder="Add patient / 1001 / How many?"><button id="chatSend" class="btn">Send</button></div>
+</div>
+<div id="toast" class="toast"></div>
+<script>
+
+const KEY='mediConnectDB_quick';
+function loadDB(){
+  let d = localStorage.getItem(KEY);
+  if(d) return JSON.parse(d);
+  d = {patients:[{patientId:1001,name:'Avery Chen',dob:'1991-04-10',gender:'F'}],
+       visits:[{visitId:501,patientId:1001,department:'Emergency',admitDate:'2025-10-05',dischargeDate:'2025-10-07',outcome:'Recovered'}],
+       nextP:1002,nextV:502};
+  localStorage.setItem(KEY, JSON.stringify(d)); return d;
+}
+function saveDB(d){ localStorage.setItem(KEY, JSON.stringify(d)); window.dispatchEvent(new Event('storage')); }
+function toast(m){const t=document.getElementById('toast'); if(!t) return; t.textContent=m; t.style.display='block'; setTimeout(()=>t.style.display='none',1400);}
+
+
+function chatAddMsg(w,t){const b=document.querySelector('.widget .body'); if(!b) return; const d=document.createElement('div'); d.className='msg '+(w==='me'?'me':'bot'); d.textContent=t; b.appendChild(d); b.scrollTop=b.scrollHeight;}
+let chatState=null, chatDraft={};
+function chatAsk(t){chatAddMsg('bot',t);}
+function chatReply(u){
+  const s=(u||'').toLowerCase().trim();
+  if(chatState==='name'){ chatDraft.name=u.trim(); chatState='dob'; return chatAsk('DOB? (YYYY-MM-DD)'); }
+  if(chatState==='dob'){ chatDraft.dob=u.trim(); chatState='gender'; return chatAsk('Gender? (F/M/Other)'); }
+  if(chatState==='gender'){ chatDraft.gender=u.trim()||'Other'; const d=loadDB(); const rec={patientId:d.nextP++, ...chatDraft}; d.patients.push(rec); saveDB(d); chatState=null; chatDraft={}; return chatAsk('✅ Added '+rec.name+' (#'+rec.patientId+').'); }
+  if(/add patient/.test(s)){ chatState='name'; chatDraft={}; return chatAsk('OK, full name?'); }
+  if(/how many/.test(s)){ const d=loadDB(); return chatAsk('Patients: '+d.patients.length); }
+  const m=s.match(/^\d+$/); if(m){ const id=Number(m[0]); const p=loadDB().patients.find(x=>x.patientId===id); return chatAsk(p?('Patient #'+id+': '+p.name+', '+p.dob+', '+p.gender):'Not found.'); }
+  chatAsk("Try 'Add patient' or 'How many patients?' or an ID number e.g. 1001");
+}
+function wireChat(){
+  const open=document.getElementById('openChat'), close=document.getElementById('closeChat'), box=document.querySelector('.widget');
+  if(open){ open.onclick=()=>{ box.style.display='flex'; }; }
+  if(close){ close.onclick=()=>{ box.style.display='none'; }; }
+  const input=document.getElementById('chatInput'), send=document.getElementById('chatSend');
+  function sendNow(){ const v=(input.value||'').trim(); if(!v) return; chatAddMsg('me', v); chatReply(v); input.value=''; }
+  if(send) send.onclick=sendNow;
+  if(input) input.addEventListener('keydown', e=>{ if(e.key==='Enter') sendNow(); });
+}
+
+
+function pageInit(){
+  const pt=document.getElementById('pt'), vs=document.getElementById('vs'), q=document.getElementById('q');
+  function render(){ const d=loadDB();
+    pt.innerHTML = d.patients.map(p=>'<tr><td>'+p.patientId+'</td><td>'+p.name+'</td><td>'+p.dob+'</td><td>'+p.gender+'</td><td><button class="btn" data-editp="'+p.patientId+'">Edit</button> <button class="btn warn" data-delp="'+p.patientId+'">Delete</button></td></tr>').join('');
+    vs.innerHTML = d.visits.map(v=>'<tr><td>'+v.visitId+'</td><td>'+v.patientId+'</td><td>'+v.department+'</td><td>'+v.admitDate+'</td><td>'+ (v.dischargeDate||'') +'</td><td>'+v.outcome+'</td><td><button class="btn" data-editv="'+v.visitId+'">Edit</button> <button class="btn warn" data-delv="'+v.visitId+'">Delete</button></td></tr>').join('');
+  }
+  document.addEventListener('click',(e)=>{
+    const t=e.target; const d=loadDB();
+    if(t.matches('[data-delp]')){ const id=Number(t.getAttribute('data-delp')); d.visits=d.visits.filter(v=>v.patientId!==id); d.patients=d.patients.filter(p=>p.patientId!==id); saveDB(d); toast('Patient deleted'); render(); }
+    if(t.matches('[data-editp]')){ const id=Number(t.getAttribute('data-editp')); const i=d.patients.findIndex(p=>p.patientId===id); if(i<0) return toast('Not found'); const name=prompt('Name', d.patients[i].name); if(!name) return; const dob=prompt('DOB (YYYY-MM-DD)', d.patients[i].dob)||d.patients[i].dob; const g=prompt('Gender (F/M/Other)', d.patients[i].gender)||d.patients[i].gender; d.patients[i]={...d.patients[i], name, dob, gender:g}; saveDB(d); toast('Patient updated'); render(); }
+    if(t.matches('[data-delv]')){ const id=Number(t.getAttribute('data-delv')); d.visits=d.visits.filter(v=>v.visitId!==id); saveDB(d); toast('Visit deleted'); render(); }
+    if(t.matches('[data-editv]')){ const id=Number(t.getAttribute('data-editv')); const i=d.visits.findIndex(v=>v.visitId===id); if(i<0) return toast('Not found'); const outcome=prompt('Outcome (In-care/Recovered/Transferred)', d.visits[i].outcome)||d.visits[i].outcome; d.visits[i]={...d.visits[i], outcome}; saveDB(d); toast('Visit updated'); render(); }
+  });
+  q.addEventListener('input', (e)=>{ const val=(e.target.value||'').toLowerCase(); document.querySelectorAll('#pt tr').forEach(tr=> tr.style.display = tr.textContent.toLowerCase().includes(val)?'':'none'); });
+  window.addEventListener('storage', render);
+  render();
+}
+
+document.addEventListener('DOMContentLoaded', ()=>{ try{ wireChat(); if(window.pageInit) pageInit(); }catch(e){ console.error(e); } });
+</script>
+<footer class="footer small">© 2025 MediConnect — Academic demo</footer>
+</body>
+</html>

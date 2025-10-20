@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MediConnect — Visualizations</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<nav class="nav">
+  <div class="brand"><div class="logo"></div>MediConnect</div>
+  <a href="index.html">Home</a><a href="create.html">Create</a><a href="read.html">Read</a>
+  <a href="update.html">Update</a><a href="delete.html">Delete</a><a href="visualize.html">Visualizations</a><a href="about.html">About</a>
+  <button id="openChat" class="btn" style="margin-left:auto">Chatbot</button>
+</nav>
+<div class="container">
+
+<div class="grid2">
+  <div class="card"><h3 class="mt-0">Admissions by Month</h3><canvas id="c1" width="560" height="260"></canvas><p class="small">Counts of visits grouped by admit month.</p></div>
+  <div class="card"><h3 class="mt-0">Outcomes</h3><canvas id="c2" width="560" height="260"></canvas><p class="small">Distribution of latest visit outcomes.</p></div>
+</div>
+<div class="grid1">
+  <div class="card"><h3 class="mt-0">Average Length of Stay (days) — by Month</h3><canvas id="c3" width="1140" height="280"></canvas><p class="small">Computed from visits with both admit and discharge dates.</p></div>
+</div>
+<div class="grid1">
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap">
+      <h3 class="mt-0 mb-0">Admissions Heatmap — Month × Department</h3>
+      <div class="legend">
+        <span class="small">Intensity:</span>
+        <span class="swatch" style="background:#ebf8ff"></span><span class="small">low</span>
+        <span class="swatch" style="background:#60a5fa"></span>
+        <span class="swatch" style="background:#2563eb"></span>
+        <span class="swatch" style="background:#1e40af"></span><span class="small">high</span>
+        <label class="small">Normalize:
+          <select id="scaleMode" class="input" style="width:auto;display:inline-block;padding:.25rem .4rem">
+            <option value="global">Global</option>
+            <option value="row">Per Dept</option>
+            <option value="col">Per Month</option>
+          </select>
+        </label>
+      </div>
+    </div>
+    <canvas id="c4" width="1140" height="360" style="border:1px solid var(--border);border-radius:12px"></canvas>
+    <p class="small">Hover a cell to see the exact count.</p>
+    <div id="tt" class="tooltip"></div>
+  </div>
+</div>
+
+</div>
+<div class="widget">
+  <header><div>💬 MediConnect Assistant</div><button id="closeChat" class="btn ghost">✕</button></header>
+  <div class="body"></div>
+  <div class="composer"><input id="chatInput" class="input" placeholder="Add patient / 1001 / How many?"><button id="chatSend" class="btn">Send</button></div>
+</div>
+<div id="toast" class="toast"></div>
+<script>
+
+const KEY='mediConnectDB_quick';
+function loadDB(){
+  let d = localStorage.getItem(KEY);
+  if(d) return JSON.parse(d);
+  d = {patients:[{patientId:1001,name:'Avery Chen',dob:'1991-04-10',gender:'F'}],
+       visits:[{visitId:501,patientId:1001,department:'Emergency',admitDate:'2025-10-05',dischargeDate:'2025-10-07',outcome:'Recovered'}],
+       nextP:1002,nextV:502};
+  localStorage.setItem(KEY, JSON.stringify(d)); return d;
+}
+function saveDB(d){ localStorage.setItem(KEY, JSON.stringify(d)); window.dispatchEvent(new Event('storage')); }
+function toast(m){const t=document.getElementById('toast'); if(!t) return; t.textContent=m; t.style.display='block'; setTimeout(()=>t.style.display='none',1400);}
+
+
+function chatAddMsg(w,t){const b=document.querySelector('.widget .body'); if(!b) return; const d=document.createElement('div'); d.className='msg '+(w==='me'?'me':'bot'); d.textContent=t; b.appendChild(d); b.scrollTop=b.scrollHeight;}
+let chatState=null, chatDraft={};
+function chatAsk(t){chatAddMsg('bot',t);}
+function chatReply(u){
+  const s=(u||'').toLowerCase().trim();
+  if(chatState==='name'){ chatDraft.name=u.trim(); chatState='dob'; return chatAsk('DOB? (YYYY-MM-DD)'); }
+  if(chatState==='dob'){ chatDraft.dob=u.trim(); chatState='gender'; return chatAsk('Gender? (F/M/Other)'); }
+  if(chatState==='gender'){ chatDraft.gender=u.trim()||'Other'; const d=loadDB(); const rec={patientId:d.nextP++, ...chatDraft}; d.patients.push(rec); saveDB(d); chatState=null; chatDraft={}; return chatAsk('✅ Added '+rec.name+' (#'+rec.patientId+').'); }
+  if(/add patient/.test(s)){ chatState='name'; chatDraft={}; return chatAsk('OK, full name?'); }
+  if(/how many/.test(s)){ const d=loadDB(); return chatAsk('Patients: '+d.patients.length); }
+  const m=s.match(/^\d+$/); if(m){ const id=Number(m[0]); const p=loadDB().patients.find(x=>x.patientId===id); return chatAsk(p?('Patient #'+id+': '+p.name+', '+p.dob+', '+p.gender):'Not found.'); }
+  chatAsk("Try 'Add patient' or 'How many patients?' or an ID number e.g. 1001");
+}
+function wireChat(){
+  const open=document.getElementById('openChat'), close=document.getElementById('closeChat'), box=document.querySelector('.widget');
+  if(open){ open.onclick=()=>{ box.style.display='flex'; }; }
+  if(close){ close.onclick=()=>{ box.style.display='none'; }; }
+  const input=document.getElementById('chatInput'), send=document.getElementById('chatSend');
+  function sendNow(){ const v=(input.value||'').trim(); if(!v) return; chatAddMsg('me', v); chatReply(v); input.value=''; }
+  if(send) send.onclick=sendNow;
+  if(input) input.addEventListener('keydown', e=>{ if(e.key==='Enter') sendNow(); });
+}
+
+
+function axis(ctx, W,H,pad){ctx.strokeStyle='#9ca3af'; ctx.beginPath(); ctx.moveTo(pad,H-pad); ctx.lineTo(W-pad,H-pad); ctx.moveTo(pad,pad); ctx.lineTo(pad,H-pad); ctx.stroke();}
+function drawBar(ctx, labels, values){
+  const W=ctx.canvas.width, H=ctx.canvas.height, pad=40, n=values.length, bw=(W-2*pad)/n*0.7, gap=(W-2*pad)/n*0.3;
+  const max=Math.max(1, ...values);
+  ctx.clearRect(0,0,W,H); axis(ctx,W,H,pad);
+  values.forEach((v,i)=>{ const x=pad+i*(bw+gap); const h=(H-2*pad)*v/max; ctx.fillStyle='#2563eb'; ctx.fillRect(x, H-pad-h, bw, h); ctx.fillStyle='#0f172a'; ctx.font='12px system-ui'; ctx.fillText(labels[i], x, H-pad+14); });
+}
+function drawDoughnut(ctx, labels, values){
+  const W=ctx.canvas.width, H=ctx.canvas.height, cx=W/2, cy=H/2, r=Math.min(W,H)/3; const total=values.reduce((a,b)=>a+b,0)||1;
+  const colors=['#2563eb','#22c55e','#f59e0b','#ef4444','#8b5cf6','#06b6d4']; let a= -Math.PI/2; ctx.clearRect(0,0,W,H);
+  values.forEach((v,i)=>{ const ang=2*Math.PI*(v/total); ctx.beginPath(); ctx.moveTo(cx,cy); ctx.arc(cx,cy,r,a,a+ang); ctx.closePath(); ctx.fillStyle=colors[i%colors.length]; ctx.fill(); a+=ang; });
+  ctx.font='12px system-ui'; ctx.fillStyle='#0f172a'; labels.forEach((lb,i)=>{ ctx.fillText(lb+': '+values[i], 10, 16*(i+1)); });
+}
+function drawLine(ctx, labels, values){
+  const W=ctx.canvas.width, H=ctx.canvas.height, pad=40;
+  const max=Math.max(1, ...values), min=0;
+  const n=values.length, dx=(W-2*pad)/Math.max(1,n-1);
+  ctx.clearRect(0,0,W,H); axis(ctx,W,H,pad);
+  ctx.beginPath();
+  values.forEach((v,i)=>{ const x=pad+i*dx; const y=H-pad - (H-2*pad)*(v-min)/(max-min||1); if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y); });
+  ctx.strokeStyle='#2563eb'; ctx.lineWidth=2; ctx.stroke();
+  ctx.fillStyle='#2563eb';
+  values.forEach((v,i)=>{ const x=pad+i*dx; const y=H-pad - (H-2*pad)*(v-min)/(max-min||1); ctx.beginPath(); ctx.arc(x,y,3,0,2*Math.PI); ctx.fill(); ctx.fillStyle='#0f172a'; ctx.font='12px system-ui'; ctx.fillText(labels[i], x-12, H-pad+14); ctx.fillStyle='#2563eb'; });
+}
+function lerpColor(a,b,t){ const ah=parseInt(a.replace('#',''),16), bh=parseInt(b.replace('#',''),16);
+  const ar=(ah>>16)&255, ag=(ah>>8)&255, ab=ah&255; const br=(bh>>16)&255, bg=(bh>>8)&255, bb=bh&255;
+  const rr=Math.round(ar+(br-ar)*t), rg=Math.round(ag+(bg-ag)*t), rb=Math.round(ab+(bb-ab)*t);
+  return '#'+((1<<24)+(rr<<16)+(rg<<8)+rb).toString(16).slice(1);
+}
+function drawHeatmap(ctx, matrix, months, depts, scaleMode, tooltipEl){
+  const W=ctx.canvas.width, H=ctx.canvas.height, padL=100, padB=40, padT=20, padR=20;
+  const cols=months.length, rows=depts.length;
+  const cellW=(W-padL-padR)/cols, cellH=(H-padT-padB)/rows;
+  ctx.clearRect(0,0,W,H);
+  ctx.strokeStyle='#e2e8f0'; ctx.fillStyle='#0f172a'; ctx.font='12px system-ui';
+  for(let r=0;r<=rows;r++){ const y=padT+r*cellH; ctx.beginPath(); ctx.moveTo(padL,y); ctx.lineTo(W-padR,y); ctx.stroke(); }
+  for(let c=0;c<=cols;c++){ const x=padL+c*cellW; ctx.beginPath(); ctx.moveTo(x,padT); ctx.lineTo(x,H-padB); ctx.stroke(); }
+  depts.forEach((d,i)=>{ const y=padT+i*cellH+cellH/2+4; ctx.fillText(d, 10, y); });
+  months.forEach((m,i)=>{ const x=padL+i*cellW+4; ctx.fillText(m, x, H-10); });
+  let max=0; if(scaleMode==='global'){ matrix.forEach(row=>row.forEach(v=>{ if(v>max) max=v; })); }
+  const colMax = new Array(cols).fill(0), rowMax = new Array(rows).fill(0);
+  if(scaleMode==='row'){ for(let r=0;r<rows;r++){ rowMax[r]=Math.max(1, ...matrix[r]); } }
+  if(scaleMode==='col'){ for(let c=0;c<cols;c++){ colMax[c]=Math.max(1, ...matrix.map(row=>row[c])); } }
+  const cStart='#e0ecff', cEnd='#1e3a8a';
+  for(let r=0;r<rows;r++){
+    for(let c=0;c<cols;c++){
+      const v=matrix[r][c], denom=(scaleMode==='global')?(max||1):(scaleMode==='row'?(rowMax[r]||1):(colMax[c]||1));
+      const t=denom? (v/denom) : 0;
+      ctx.fillStyle = lerpColor(cStart, cEnd, Math.max(0,Math.min(1,t)));
+      const x=padL+c*cellW, y=padT+r*cellH; ctx.fillRect(x+1,y+1,cellW-2,cellH-2);
+    }
+  }
+  ctx.canvas.onmousemove = (e)=>{
+    const rect = ctx.canvas.getBoundingClientRect(); const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+    if(mx<padL || mx>W-padR || my<padT || my>H-padB){ tooltipEl.style.display='none'; return; }
+    const c = Math.floor((mx-padL)/cellW), r = Math.floor((my-padT)/cellH); const v = matrix[r]?.[c] ?? 0;
+    tooltipEl.style.display='block'; tooltipEl.textContent = `${depts[r]} • ${months[c]}: ${v}`;
+    tooltipEl.style.left = (e.clientX+10)+'px'; tooltipEl.style.top = (e.clientY+10)+'px';
+  };
+  ctx.canvas.onmouseleave = ()=> tooltipEl.style.display='none';
+}
+function monthIndex(dateStr){ const d = new Date((dateStr||'')+'T00:00:00'); const m=d.getMonth(); return isNaN(m)?null:m; }
+function daysDiff(a,b){ const d1=new Date((a||'')+'T00:00:00'), d2=new Date((b||'')+'T00:00:00'); if(isNaN(d1)||isNaN(d2)) return null; return Math.max(0, Math.round((d2-d1)/86400000)); }
+function uniqueDepartments(data){ const set=new Set(); (data.visits||[]).forEach(v=>{ if(v.department) set.add(v.department); }); if(set.size===0) ['Emergency','Cardiology','Orthopedics','Pediatrics'].forEach(d=>set.add(d)); return Array.from(set); }
+function pageInit(){
+  const data=loadDB(); const months=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const counts=new Array(12).fill(0); data.visits.forEach(v=>{ const m=monthIndex(v.admitDate); if(m!=null) counts[m]=(counts[m]||0)+1; }); drawBar(document.getElementById('c1').getContext('2d'), months, counts);
+  const outMap={'Recovered':0,'In-care':0,'Transferred':0}; data.visits.forEach(v=>{ outMap[v.outcome]=(outMap[v.outcome]||0)+1; }); drawDoughnut(document.getElementById('c2').getContext('2d'), Object.keys(outMap), Object.values(outMap));
+  const sums=new Array(12).fill(0), nums=new Array(12).fill(0); data.visits.forEach(v=>{ const m=monthIndex(v.admitDate); const d=daysDiff(v.admitDate, v.dischargeDate); if(m!=null && d!=null){ sums[m]+=d; nums[m]+=1; }});
+  const avgLOS=sums.map((s,i)=> nums[i]? +(s/nums[i]).toFixed(1) : 0); drawLine(document.getElementById('c3').getContext('2d'), months, avgLOS);
+  const depts = uniqueDepartments(data); const mat = depts.map(()=> new Array(12).fill(0));
+  data.visits.forEach(v=>{ const m=monthIndex(v.admitDate); if(m==null) return; const r=depts.indexOf(v.department||''); if(r>=0) mat[r][m] = (mat[r][m]||0)+1; });
+  const modeEl=document.getElementById('scaleMode'); const drawHM=()=> drawHeatmap(document.getElementById('c4').getContext('2d'), mat, months, depts, modeEl.value, document.getElementById('tt'));
+  modeEl.addEventListener('change', drawHM); drawHM();
+  window.addEventListener('storage', ()=>{ location.reload(); });
+}
+
+document.addEventListener('DOMContentLoaded', ()=>{ try{ wireChat(); if(window.pageInit) pageInit(); }catch(e){ console.error(e); } });
+</script>
+<footer class="footer small">© 2025 MediConnect — Academic demo</footer>
+</body>
+</html>

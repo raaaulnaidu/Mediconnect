@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MediConnect — Create</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<nav class="nav">
+  <div class="brand"><div class="logo"></div>MediConnect</div>
+  <a href="index.html">Home</a><a href="create.html">Create</a><a href="read.html">Read</a>
+  <a href="update.html">Update</a><a href="delete.html">Delete</a><a href="visualize.html">Visualizations</a><a href="about.html">About</a>
+  <button id="openChat" class="btn" style="margin-left:auto">Chatbot</button>
+</nav>
+<div class="container">
+
+<div class="grid2">
+  <div class="card">
+    <h3 class="mt-0">New Patient</h3>
+    <label>Full Name<input id="name" class="input" placeholder="Casey Lee"></label>
+    <label>DOB<input id="dob" class="input" type="date"></label>
+    <label>Gender<select id="gender" class="input"><option>F</option><option>M</option><option>Other</option></select></label>
+    <button id="savePatient" class="btn success">Save Patient</button>
+  </div>
+  <div class="card" id="visit">
+    <h3 class="mt-0">New Visit</h3>
+    <label>Patient ID<input id="v_pid" class="input" placeholder="1001"></label>
+    <label>Department<input id="v_dept" class="input" placeholder="Emergency"></label>
+    <label>Admit Date<input id="v_admit" class="input" type="date"></label>
+    <label>Discharge Date<input id="v_dis" class="input" type="date" placeholder="optional"></label>
+    <label>Outcome<select id="v_outcome" class="input"><option>In-care</option><option>Recovered</option><option>Transferred</option></select></label>
+    <button id="saveVisit" class="btn">Save Visit</button>
+  </div>
+</div>
+<div class="grid2">
+  <div class="card"><h3 class="mt-0">Latest Patients</h3><ul id="plist" class="small"></ul></div>
+  <div class="card"><h3 class="mt-0">Latest Visits</h3><ul id="vlist" class="small"></ul></div>
+</div>
+
+</div>
+<div class="widget">
+  <header><div>💬 MediConnect Assistant</div><button id="closeChat" class="btn ghost">✕</button></header>
+  <div class="body"></div>
+  <div class="composer"><input id="chatInput" class="input" placeholder="Add patient / 1001 / How many?"><button id="chatSend" class="btn">Send</button></div>
+</div>
+<div id="toast" class="toast"></div>
+<script>
+
+const KEY='mediConnectDB_quick';
+function loadDB(){
+  let d = localStorage.getItem(KEY);
+  if(d) return JSON.parse(d);
+  d = {patients:[{patientId:1001,name:'Avery Chen',dob:'1991-04-10',gender:'F'}],
+       visits:[{visitId:501,patientId:1001,department:'Emergency',admitDate:'2025-10-05',dischargeDate:'2025-10-07',outcome:'Recovered'}],
+       nextP:1002,nextV:502};
+  localStorage.setItem(KEY, JSON.stringify(d)); return d;
+}
+function saveDB(d){ localStorage.setItem(KEY, JSON.stringify(d)); window.dispatchEvent(new Event('storage')); }
+function toast(m){const t=document.getElementById('toast'); if(!t) return; t.textContent=m; t.style.display='block'; setTimeout(()=>t.style.display='none',1400);}
+
+
+function chatAddMsg(w,t){const b=document.querySelector('.widget .body'); if(!b) return; const d=document.createElement('div'); d.className='msg '+(w==='me'?'me':'bot'); d.textContent=t; b.appendChild(d); b.scrollTop=b.scrollHeight;}
+let chatState=null, chatDraft={};
+function chatAsk(t){chatAddMsg('bot',t);}
+function chatReply(u){
+  const s=(u||'').toLowerCase().trim();
+  if(chatState==='name'){ chatDraft.name=u.trim(); chatState='dob'; return chatAsk('DOB? (YYYY-MM-DD)'); }
+  if(chatState==='dob'){ chatDraft.dob=u.trim(); chatState='gender'; return chatAsk('Gender? (F/M/Other)'); }
+  if(chatState==='gender'){ chatDraft.gender=u.trim()||'Other'; const d=loadDB(); const rec={patientId:d.nextP++, ...chatDraft}; d.patients.push(rec); saveDB(d); chatState=null; chatDraft={}; return chatAsk('✅ Added '+rec.name+' (#'+rec.patientId+').'); }
+  if(/add patient/.test(s)){ chatState='name'; chatDraft={}; return chatAsk('OK, full name?'); }
+  if(/how many/.test(s)){ const d=loadDB(); return chatAsk('Patients: '+d.patients.length); }
+  const m=s.match(/^\d+$/); if(m){ const id=Number(m[0]); const p=loadDB().patients.find(x=>x.patientId===id); return chatAsk(p?('Patient #'+id+': '+p.name+', '+p.dob+', '+p.gender):'Not found.'); }
+  chatAsk("Try 'Add patient' or 'How many patients?' or an ID number e.g. 1001");
+}
+function wireChat(){
+  const open=document.getElementById('openChat'), close=document.getElementById('closeChat'), box=document.querySelector('.widget');
+  if(open){ open.onclick=()=>{ box.style.display='flex'; }; }
+  if(close){ close.onclick=()=>{ box.style.display='none'; }; }
+  const input=document.getElementById('chatInput'), send=document.getElementById('chatSend');
+  function sendNow(){ const v=(input.value||'').trim(); if(!v) return; chatAddMsg('me', v); chatReply(v); input.value=''; }
+  if(send) send.onclick=sendNow;
+  if(input) input.addEventListener('keydown', e=>{ if(e.key==='Enter') sendNow(); });
+}
+
+
+function pageInit(){
+  function render(){ const d=loadDB();
+    document.getElementById('plist').innerHTML = d.patients.slice(-10).map(p=>'#'+p.patientId+' — '+p.name+' ('+p.gender+') • '+p.dob).join('<br>') || 'No patients';
+    document.getElementById('vlist').innerHTML = d.visits.slice(-10).map(v=>'#'+v.visitId+' — Patient '+v.patientId+' • '+v.department+' • '+v.admitDate).join('<br>') || 'No visits';
+  }
+  document.getElementById('savePatient').addEventListener('click', ()=>{
+    const d=loadDB(); const name=document.getElementById('name').value.trim(); const dob=document.getElementById('dob').value; const g=document.getElementById('gender').value;
+    if(!name||!dob){ toast('Name & DOB required'); return; }
+    const p={patientId:d.nextP++, name, dob, gender:g}; d.patients.push(p); saveDB(d); toast('Saved '+p.name+' (#'+p.patientId+')');
+    document.getElementById('name').value=''; document.getElementById('dob').value=''; render();
+  });
+  document.getElementById('saveVisit').addEventListener('click', ()=>{
+    const d=loadDB(); const pid=Number(document.getElementById('v_pid').value); const dep=document.getElementById('v_dept').value.trim(); const ad=document.getElementById('v_admit').value; const ds=document.getElementById('v_dis').value; const out=document.getElementById('v_outcome').value;
+    if(!pid||!dep||!ad){ toast('Patient, Dept & Admit required'); return; }
+    const v={visitId:d.nextV++, patientId:pid, department:dep, admitDate:ad, dischargeDate:ds, outcome:out}; d.visits.push(v); saveDB(d); toast('Saved visit #'+v.visitId);
+    document.getElementById('v_pid').value=''; document.getElementById('v_admit').value=''; document.getElementById('v_dis').value=''; render();
+  });
+  window.addEventListener('storage', render);
+  render();
+}
+
+document.addEventListener('DOMContentLoaded', ()=>{ try{ wireChat(); if(window.pageInit) pageInit(); }catch(e){ console.error(e); } });
+</script>
+<footer class="footer small">© 2025 MediConnect — Academic demo</footer>
+</body>
+</html>
